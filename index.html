@@ -165,6 +165,15 @@ table.t th{background:var(--chip)}
   .match{grid-template-columns:minmax(0,1fr)}
 }
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
+
+.langsw{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:0 0 10px}
+.langsw>span{font-weight:700;font-size:.9rem;color:var(--muted)}
+.langsw .btn{padding:6px 12px;font-size:.9rem}
+.seg{display:inline-flex;flex-wrap:wrap;border:1px solid var(--line);border-radius:8px;overflow:hidden;background:var(--surface)}
+.seg button{font:inherit;font-size:.88rem;font-weight:600;border:none;background:none;color:var(--muted);padding:6px 11px;cursor:pointer;border-right:1px solid var(--line)}
+.seg button:last-child{border-right:none}
+.seg button.on{background:var(--band);color:var(--band-fg)}
+.seg button:focus-visible{outline:3px solid var(--accent);outline-offset:-3px}
 </style>
 </head>
 <body>
@@ -585,12 +594,149 @@ function msg(el,ok,x){
   f.innerHTML='<div class="fb '+(ok?'ok':'bad')+'"><b>'+(ok?'Richtig!':'Noch nicht ganz.')+'</b> '+(x.e?esc(x.e):'')+extra+'</div>';
   return ok;
 }
+/* ---------- Einfache Sprache und Vorlesen (gleich wie Lernseite Imperialismus) ---------- */
+let EASY=false;try{EASY=localStorage.getItem(LS+'-easy')==='1'}catch(e){}
+try{speechSynthesis.getVoices()}catch(e){}
+function thHead(has){
+  return '<div class="langsw">'+(has?'<span>Theorie:</span><div class="seg"><button type="button" data-lang="n" class="'+(EASY?'':'on')+'">Normal</button><button type="button" data-lang="e" class="'+(EASY?'on':'')+'">Einfache Sprache</button></div>':'')+('speechSynthesis' in window?'<button class="btn sec" id="speak" type="button">🔊 Vorlesen</button>':'')+'</div>';
+}
+/* Zeichen so umschreiben, dass die Sprachausgabe sie richtig vorliest */
+const UNIT={mm:'Milli',cm:'Zenti',dm:'Dezi',m:''};
+function sayFix(t){
+  return t
+    .replace(/(^|[^A-Za-zÄÖÜäöü])(mm|cm|dm|m)²/g,(a,p,u)=>p+(UNIT[u]?' Quadrat'+UNIT[u].toLowerCase()+'meter':' Quadratmeter'))
+    .replace(/(^|[^A-Za-zÄÖÜäöü])(mm|cm|dm|m)³/g,(a,p,u)=>p+(UNIT[u]?' Kubik'+UNIT[u].toLowerCase()+'meter':' Kubikmeter'))
+    .replace(/µm/g,' Mikrometer').replace(/\bkJ\b/g,'Kilojoule').replace(/\bkcal\b/g,'Kilokalorien')
+    .replace(/²/g,' hoch 2').replace(/³/g,' hoch 3').replace(/₁/g,' 1').replace(/₂/g,' 2')
+    .replace(/(\d)\s*\/\s*(\d)/g,'$1 durch $2')
+    .replace(/\s:\s/g,' geteilt durch ')
+    .replace(/[·×]/g,' mal ').replace(/≈/g,' ungefähr ').replace(/−/g,' minus ').replace(/=/g,' gleich ')
+    .replace(/→/g,', ').replace(/\|/g,' und ').replace(/π/g,' Pi ').replace(/%/g,' Prozent')
+    .replace(/\s+/g,' ');
+}
+function speakStop(){try{speechSynthesis.cancel()}catch(e){}const b=document.getElementById('speak');if(b)b.textContent='🔊 Vorlesen'}
+function speakToggle(el,btn){
+  if(speechSynthesis.speaking||speechSynthesis.pending){speakStop();return}
+  const c=el.cloneNode(true);c.querySelectorAll('svg,.cap,a.btn,script,style,.flow i').forEach(x=>x.remove());
+  c.querySelectorAll('h3,p,li,td,th,div.merk,div.formel,tr,.flow span,.fn2,.fo').forEach(x=>x.append(' . '));
+  const txt=sayFix(c.textContent).replace(/(\s\.){2,}/g,' .').replace(/«|»/g,'');
+  const parts=txt.match(/[^.!?:]+[.!?:]+|[^.!?:]+$/g)||[];
+  const vs=speechSynthesis.getVoices();const v=vs.find(x=>/de-CH/i.test(x.lang))||vs.find(x=>/^de/i.test(x.lang));
+  parts.map(t=>t.trim()).filter(t=>t.replace(/[.\s]/g,'').length).forEach((t,i,a)=>{const u=new SpeechSynthesisUtterance(t);u.lang=v?v.lang:'de-DE';if(v)u.voice=v;u.rate=.95;if(i===a.length-1)u.onend=speakStop;speechSynthesis.speak(u)});
+  btn.textContent='⏹ Stopp';
+}
+function bindTheory(h){
+  const body=$('#thbody');if(!body)return;
+  const sp=$('#speak');if(sp)sp.addEventListener('click',()=>speakToggle(body,sp));
+  document.querySelectorAll('[data-lang]').forEach(b=>b.addEventListener('click',()=>{speakStop();EASY=b.dataset.lang==='e';try{localStorage.setItem(LS+'-easy',EASY?'1':'0')}catch(e){}document.querySelectorAll('[data-lang]').forEach(x=>x.classList.toggle('on',x===b));body.innerHTML=thSrc(h,EASY)}));
+}
+/* Vorlesen stoppen, wenn man das Register wechselt */
+document.addEventListener('click',e=>{if(e.target.closest&&e.target.closest('.tabs button,[data-go]'))speakStop()},true);
+window.addEventListener('pagehide',speakStop);
+/* Theorie in einfacher Sprache: kürzere Sätze, nur das Wichtigste */
+T.t32.easy=`<h3>Worum geht es?</h3>
+<p>Unser Essen enthält vor allem drei <b>Hauptnährstoffe</b>: Kohlenhydrate, Fette und Proteine. Proteine heissen auch Eiweisse.</p>
+<p>Dazu kommen <b>Ergänzungsstoffe</b>: Vitamine, Mineralstoffe und Ballaststoffe. Wir brauchen nur wenig davon. Sie sind aber trotzdem wichtig.</p>
+<div class="tblwrap"><table class="t"><tr><th>Nährstoff</th><th>Wofür braucht ihn der Körper?</th><th>Beispiele</th></tr>
+<tr><td><b>Kohlenhydrate</b></td><td>Sie geben Energie.</td><td>Brot, Teigwaren, Kartoffeln, Reis, Süsses</td></tr>
+<tr><td><b>Fette</b></td><td>Sie geben sehr viel Energie.</td><td>Öl, Butter, Nüsse, Käse, Wurst</td></tr>
+<tr><td><b>Proteine</b></td><td>Sie sind Baustoff für Muskeln, Haut und Haare.</td><td>Fleisch, Fisch, Milch, Eier, Bohnen, Linsen</td></tr></table></div>
+<h3>Wie sind sie gebaut?</h3>
+<ul><li><b>Kohlenhydrate</b> sind Zucker. <b>Stärke</b> ist eine lange Kette aus vielen Traubenzucker-Teilen.</li>
+<li><b>Fette</b> bestehen aus einem Teil, der sich in Wasser löst, und aus drei Fettsäuren.</li>
+<li><b>Proteine</b> sind Ketten aus <b>Aminosäuren</b>.</li></ul>
+<p><b>Essenziell</b> heisst: Der Körper kann diesen Stoff nicht selbst herstellen. Wir müssen ihn essen.</p>
+<h3>Nährstoffe nachweisen</h3>
+<p>Mit einem Test sieht man, was in einem Lebensmittel drin ist. Iod-Kaliumiodid-Lösung wird bei <b>Stärke</b> blauschwarz. <b>Fett</b> macht auf Papier einen durchsichtigen Fleck.</p>
+<h3>Energie</h3>
+<p>Energie misst man in Kilojoule (kJ) oder Kilokalorien (kcal). Auf der Packung steht sie meist pro 100 g. Vergleiche immer gleich viel Essen, zum Beispiel beide pro 100 g.</p>
+<div class="merk">1 g Fett hat mehr als doppelt so viel Energie wie 1 g Kohlenhydrate. Isst man zu viel, speichert der Körper die Energie als Fett.</div>`;
+
+T.t33.easy=`<p>Bei der <b>Verdauung</b> wird das Essen in ganz kleine Teile zerlegt. Nur so kommen die Nährstoffe ins Blut.</p>
+<div class="flow" aria-label="Weg der Nahrung"><span>Mund</span><i>→</i><span>Speiseröhre</span><i>→</i><span>Magen</span><i>→</i><span>Dünndarm</span><i>→</i><span>Dickdarm</span><i>→</i><span>Mastdarm</span><i>→</i><span>After</span></div>
+<div class="tblwrap"><table class="t"><tr><th>Organ</th><th>Was passiert?</th></tr>
+<tr><td><b>Mund</b></td><td>Die Zähne zerkleinern das Essen. Der Speichel macht es rutschig. Im Speichel beginnt schon die Zerlegung von Stärke.</td></tr>
+<tr><td><b>Speiseröhre</b></td><td>Sie ist ein Schlauch aus Muskeln. Sie drückt den Brei in den Magen.</td></tr>
+<tr><td><b>Magen</b></td><td>Der Magen knetet den Brei. Die Magensäure tötet Bakterien. Schleim schützt die Magenwand. Die Proteine werden zerlegt.</td></tr>
+<tr><td><b>Dünndarm</b></td><td>Galle und Bauchspeichel kommen dazu. Sie zerlegen Fette, Proteine und Kohlenhydrate. Hier gehen die Nährstoffe <b>ins Blut</b>.</td></tr>
+<tr><td><b>Dickdarm</b></td><td>Er holt <b>Wasser</b> aus den Resten zurück. Die Reste werden zu Kot.</td></tr></table></div>
+<p><b>Enzyme</b> sind Werkzeuge des Körpers. Sie zerlegen die Nährstoffe schneller.</p>
+<p>Der Dünndarm ist innen nicht glatt. Er hat <b>Falten</b> und sehr viele kleine <b>Zotten</b>. So wird die Fläche sehr gross. Dann können viele Nährstoffe gleichzeitig ins Blut.</p>
+<p><b>Modell:</b> Ein gefaltetes Tuch passt in eine kleine Schachtel. Ausgebreitet ist es aber viel grösser als der Boden der Schachtel.</p>
+<div class="merk">Grosse Fläche = mehr Nährstoffe kommen ins Blut.</div>`;
+
+T.t34.easy=`<p>Krankheiten können von <b>Viren</b>, <b>Bakterien</b> oder <b>Pilzen</b> kommen. Man nennt sie <b>Krankheitserreger</b>.</p>
+<div class="tblwrap"><table class="t"><tr><th></th><th>Viren</th><th>Bakterien</th><th>Pilze</th></tr>
+<tr><td><b>Grösse</b></td><td>am kleinsten</td><td>klein</td><td>etwas grösser</td></tr>
+<tr><td><b>Was ist es?</b></td><td><b>keine Zelle</b>, nur eine Hülle mit Erbmaterial</td><td>eine einzige Zelle</td><td>eine oder viele Zellen mit Zellkern</td></tr>
+<tr><td><b>Vermehrung</b></td><td>nur in einer fremden Zelle</td><td>selbst, durch Teilung</td><td>selbst</td></tr>
+<tr><td><b>Beispiele</b></td><td>Grippe, Erkältung, Masern, HIV</td><td>Scharlach, Tetanus, Salmonellen</td><td>Fusspilz, Nagelpilz</td></tr></table></div>
+<p><b>Infektion</b> heisst Ansteckung. Bei der <b>Tröpfcheninfektion</b> sind die Erreger in kleinen Tropfen. Sie kommen beim Husten, Niesen oder Sprechen aus dem Mund. Eine andere Person atmet sie ein.</p>
+<p><b>Antibiotika</b> sind Medikamente gegen <b>Bakterien</b>. Gegen <b>Viren</b> helfen sie <b>nicht</b>. Nimm sie so lange und so viel, wie die Ärztin oder der Arzt sagt.</p>
+<p><b>Pilz mikroskopieren:</b> Beim Schimmelpilz siehst du lange Fäden. Zeichne nur, was du siehst. Beschrifte die Zeichnung und notiere die Vergrösserung.</p>
+<div class="merk">Viele Bakterien sind nützlich, zum Beispiel im Darm oder im Joghurt.</div>`;
+
+T.t35.easy=`<p>Das <b>Immunsystem</b> schützt den Körper vor Krankheitserregern. Die wichtigsten Helfer sind die <b>weissen Blutzellen</b>.</p>
+<h3>1. Abwehr gegen alles: Fresszellen</h3>
+<p><b>Fresszellen</b> fressen Erreger auf. Sie greifen jeden Erreger an. Danach zeigen sie ein Stück vom Erreger auf ihrer Oberfläche. Dieses Stück heisst <b>Antigen</b>.</p>
+<h3>2. Gezielte Abwehr: Antikörper</h3>
+<p><b>Antikörper</b> passen genau zu einem Antigen, wie ein Schlüssel zu einem Schloss.</p>
+<div class="flow"><span>Fresszelle zeigt Antigen</span><i>→</i><span>T-Helferzelle schlägt Alarm</span><i>→</i><span>B-Zellen bilden Antikörper</span><i>→</i><span>Antikörper halten den Erreger fest</span><i>→</i><span>Fresszelle frisst alles</span></div>
+<ul><li>Einige B-Zellen werden zu <b>Gedächtniszellen</b>. Sie merken sich den Erreger. Beim nächsten Mal wehrt sich der Körper sofort. Man ist <b>immun</b>.</li>
+<li><b>T-Killerzellen</b> zerstören kranke Körperzellen, zum Beispiel Zellen mit Viren.</li></ul>
+<h3>Blutgruppen</h3>
+<p>Es gibt die Blutgruppen A, B, AB und 0. Sie unterscheiden sich durch die Antigene auf den roten Blutzellen.</p>
+<div class="tblwrap"><table class="t"><tr><th>Blutgruppe</th><th>Antigene auf roten Blutzellen</th><th>Antikörper im Blut</th></tr>
+<tr><td>A</td><td>A</td><td>Anti-B</td></tr><tr><td>B</td><td>B</td><td>Anti-A</td></tr><tr><td>AB</td><td>A und B</td><td>keine</td></tr><tr><td>0</td><td>keine</td><td>Anti-A und Anti-B</td></tr></table></div>
+<div class="merk">Passt die Blutgruppe nicht, verklumpt das Blut. Darum muss bei einer Blutübertragung die Blutgruppe passen.</div>`;
+
+T.t36.easy=`<p>Eine Impfung schützt vor Krankheiten. Es gibt zwei Arten.</p>
+<div class="tblwrap"><table class="t"><tr><th></th><th>Schutzimpfung (aktiv)</th><th>Heilimpfung (passiv)</th></tr>
+<tr><td><b>Was bekommt man?</b></td><td>geschwächte Erreger oder Teile davon</td><td>fertige Antikörper</td></tr>
+<tr><td><b>Wer macht die Antikörper?</b></td><td>der eigene Körper</td><td>niemand, sie kommen von aussen</td></tr>
+<tr><td><b>Gedächtniszellen?</b></td><td>ja</td><td>nein</td></tr>
+<tr><td><b>Wann?</b></td><td>bevor man krank ist</td><td>wenn man schon krank ist</td></tr>
+<tr><td><b>Wie lange schützt sie?</b></td><td>lange, oft viele Jahre</td><td>nur kurz</td></tr></table></div>
+<p><b>Aktiv</b> heisst: Der Körper arbeitet selbst. <b>Passiv</b> heisst: Der Körper bekommt die Hilfe fertig.</p>
+<p>Im <b>Impfausweis</b> steht, gegen welche Krankheit man wann geimpft wurde. So sieht man, ob man eine <b>Auffrischung</b> braucht. Eine Auffrischung ist eine weitere Impfung, damit der Schutz bleibt.</p>
+<p><b>Grippe:</b> Das Grippevirus verändert sich jedes Jahr. Die Gedächtniszellen erkennen es dann nicht mehr. Darum gibt es jedes Jahr eine neue Grippeimpfung.</p>`;
+
+T.t37.easy=`<p><b>STI</b> sind Infektionen, die man beim Sex bekommen kann. Die Erreger sind in <b>Körperflüssigkeiten</b> wie Sperma, Scheidenflüssigkeit oder Blut. Sie gehen auch über die <b>Schleimhäute</b> von Scheide, Penis oder Mund.</p>
+<p><b>Schutz:</b> Kondom oder Femidom. Gegen HPV und Hepatitis B gibt es auch eine <b>Impfung</b>. Die Pille schützt nur vor einer Schwangerschaft. Sie schützt <b>nicht</b> vor STI.</p>
+<p><b>Anzeichen</b> können sein: Brennen beim Wasserlösen, Ausfluss, Jucken, Rötungen oder Bläschen. Oft merkt man aber lange <b>nichts</b>. Trotzdem kann man andere anstecken. Geh bei Anzeichen zur Ärztin oder zum Arzt.</p>
+<div class="tblwrap"><table class="t"><tr><th>Erreger</th><th>STI</th><th>Behandlung</th></tr>
+<tr><td>Bakterien</td><td>Chlamydien, Tripper, Syphilis</td><td>heilbar mit Antibiotika</td></tr>
+<tr><td>Viren</td><td>Herpes, HPV, Hepatitis B, HIV</td><td>nicht heilbar; Medikamente helfen gegen die Beschwerden</td></tr></table></div>`;
+
+T.t38.easy=`<p>Im Körper entstehen ständig neue Zellen. Manchmal teilen sich Zellen <b>ohne Kontrolle</b>. Meistens findet und zerstört das Immunsystem diese Zellen. Wenn nicht, entsteht ein Knoten. Er heisst <b>Tumor</b>.</p>
+<div class="tblwrap"><table class="t"><tr><th>Gutartiger Tumor</th><th>Bösartiger Tumor (Krebs)</th></tr>
+<tr><td>bleibt an seinem Ort</td><td>wächst in das gesunde Gewebe hinein</td></tr>
+<tr><td>wandert nicht weiter</td><td>Zellen wandern mit dem Blut weiter und bilden neue Tumore. Diese heissen <b>Metastasen</b>.</td></tr></table></div>
+<p><b>So senkst du dein Krebsrisiko:</b></p>
+<ul><li>nicht rauchen</li><li>dich gut vor der Sonne schützen</li><li>gesund essen und dich viel bewegen</li><li>dich gegen HPV impfen lassen</li><li>zu Vorsorge-Untersuchungen gehen</li></ul>
+<div class="merk">Je früher man Krebs findet, desto besser kann man ihn heilen.</div>`;
+
+T.t39.easy=`<p>Medikamente können heilen und Schmerzen lindern. Wie man sie richtig nimmt, steht im <b>Beipackzettel</b>. Das ist das Blatt in der Packung.</p>
+<ul><li><b>Anwendungsgebiet:</b> Wogegen hilft es?</li><li><b>Dosierung:</b> Wie viel, wie oft und wie lange?</li><li><b>Nebenwirkungen:</b> Was kann ungewollt passieren?</li><li><b>Gegenanzeigen:</b> Wann darf man es nicht nehmen?</li><li><b>Wechselwirkungen:</b> Mit welchen anderen Medikamenten passt es nicht?</li></ul>
+<div class="tblwrap"><table class="t"><tr><th>Missbrauch</th><th>Abhängigkeit</th></tr>
+<tr><td>Ein gesunder Mensch nimmt Medikamente, obwohl er sie nicht braucht. Das wird zur Gewohnheit.</td><td>Der Körper will das Medikament. Man braucht immer mehr davon. Ohne geht es nicht mehr.</td></tr></table></div>
+<p>Abhängig machen können manche <b>Schlafmittel</b>, <b>Beruhigungsmittel</b>, <b>Schmerzmittel</b>, <b>Aufputschmittel</b> und <b>Hustenmittel</b>. Nimm sie nie lange ohne Pause. Frag in der Apotheke, wenn du unsicher bist.</p>
+<div class="merk">Missbrauch ist der Schritt vor der Abhängigkeit.</div>`;
+
+T.t310.easy=`<p><b>Gesund sein</b> heisst nicht nur, dass der Körper gesund ist. Man soll sich auch <b>wohlfühlen</b>. Stress, Angst oder Ausgrenzung können auch krank machen.</p>
+<p><b>Mobbing</b> heisst: Jemand wird <b>immer wieder und lange</b> von anderen geplagt. Zum Beispiel so:</p>
+<ul><li>jemanden vor anderen blossstellen</li><li>beschimpfen oder anschreien</li><li>wie Luft behandeln</li><li>Gerüchte verbreiten</li><li>schubsen oder anpöbeln</li></ul>
+<div class="tblwrap"><table class="t"><tr><th></th><th>Schutzfaktoren (gut für dich)</th><th>Risikofaktoren (schlecht für dich)</th></tr>
+<tr><td><b>bei mir selbst</b></td><td>gesund essen, viel bewegen, keine Suchtmittel, Pausen gegen Stress</td><td>Rauchen, Alkohol, zu wenig Bewegung, viel Stress, zu wenig Schlaf</td></tr>
+<tr><td><b>in meinem Umfeld</b></td><td>Familie und Freunde helfen mir, saubere Umwelt</td><td>Mobbing, Streit, Lärm, schmutzige Umwelt</td></tr></table></div>`;
+function thSrc(h,e){const o=T[h];return e&&o.easy?o.easy:o.theory}
+
 function viewTopic(k){
   const tp=T[k];const gs=GOALS.filter(g=>g[2]===k);
   $('#main').innerHTML=`<h2>${tp.nr} ${tp.title}</h2><p class="lead">Grundlagenbuch ${tp.book} · Lernziele ${gs.map(g=>g[0]).join(', ')}</p>
   <div class="box goalbox"><div class="goals">${gs.map(([n,lv,,tx])=>'<div><span class="stars">'+lv+'</span> '+n+'. Ich kann '+esc(tx)+'</div>').join('')}</div></div>
   <div class="tabs" role="tablist"><button class="on" data-tab="th">Theorie</button><button data-tab="ex">Übungen (${tp.ex.length})</button><button data-tab="wr">Schreibauftrag</button></div>
-  <section id="th" class="box theory">${tp.theory}</section>
+  <section id="th">${thHead(!!tp.easy)}<div class="box theory" id="thbody">${EASY&&tp.easy?tp.easy:tp.theory}</div></section>
   <section id="ex" hidden></section>
   <section id="wr" hidden>${tp.w.map((w,i)=>'<div class="box write"><h3>Schreibauftrag '+(i+1)+'</h3><p>'+esc(w.q)+'</p><p style="font-size:.9rem;color:var(--muted)">Schreibe zuerst selbst in dein NT-Heft oder ins Feld. Vergleiche danach mit der Musterlösung.</p><textarea id="'+k+'w'+i+'" aria-label="Deine Antwort"></textarea><div class="row"><button class="btn sec" data-sol="'+k+'s'+i+'">Musterlösung zeigen</button></div><div class="sol" id="'+k+'s'+i+'" hidden>'+esc(w.a)+'</div></div>').join('')}</section>`;
   document.querySelectorAll('.tabs button').forEach(b=>b.addEventListener('click',()=>{document.querySelectorAll('.tabs button').forEach(x=>x.classList.toggle('on',x===b));['th','ex','wr'].forEach(s=>$('#'+s).hidden=s!==b.dataset.tab)}));
@@ -635,7 +781,7 @@ function viewTest(){
 }
 function route(){
   let h=(location.hash||'').slice(1);if(!T[h]&&h!=='test')h='lernziele';
-  nav(h);if(h==='lernziele')viewStart();else if(h==='test')viewTest();else viewTopic(h);
+  speakStop();nav(h);if(h==='lernziele')viewStart();else if(h==='test')viewTest();else viewTopic(h);bindTheory(h);
   $('#side').classList.remove('open');$('#menuBtn').setAttribute('aria-expanded','false');window.scrollTo(0,0);
 }
 $('#menuBtn').addEventListener('click',()=>{const o=$('#side').classList.toggle('open');$('#menuBtn').setAttribute('aria-expanded',o)});
